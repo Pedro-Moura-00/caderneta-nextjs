@@ -155,6 +155,8 @@ export async function excluirUsuario(usuarioId: number): Promise<Resultado> {
                 `SELECT 1 FROM vendas WHERE usuario_id = $1 OR cancelada_por = $1
                  UNION ALL
                  SELECT 1 FROM pagamentos WHERE usuario_id = $1 OR estornado_por = $1
+                 UNION ALL
+                 SELECT 1 FROM compras WHERE usuario_id = $1 OR cancelada_por = $1
                  LIMIT 1`,
                 [usuarioId],
             );

@@ -253,3 +253,48 @@ export async function linhasExportacao(de: string, ate: string): Promise<LinhaEx
         [de, ate],
     );
 }
+
+/* ── Compras (notas fiscais e boletos) ─────────────────────── */
+
+export type Compra = {
+    id: number;
+    documento: 'nota' | 'boleto' | 'outro';
+    fornecedor: string;
+    numero: string;
+    descricao: string;
+    valor: number;
+    emissao: string; // AAAA-MM-DD
+    vencimento: string | null;
+    pago_em: string | null;
+    por: string | null;
+    cancelada_em: Date | null;
+    motivo_cancelamento: string | null;
+    cancelada_por: string | null;
+};
+
+// datas (tipo date) saem como texto AAAA-MM-DD para não passarem por fuso
+const CAMPOS_COMPRA = `c.id, c.documento, c.fornecedor, c.numero, c.descricao, c.valor::float8 AS valor,
+    to_char(c.emissao, 'YYYY-MM-DD') AS emissao, to_char(c.vencimento, 'YYYY-MM-DD') AS vencimento,
+    to_char(c.pago_em, 'YYYY-MM-DD') AS pago_em, u.nome AS por,
+    c.cancelada_em, c.motivo_cancelamento, uc.nome AS cancelada_por
+    FROM compras c LEFT JOIN usuarios u ON u.id = c.usuario_id LEFT JOIN usuarios uc ON uc.id = c.cancelada_por`;
+
+/** Compras com data entre [de, ate] (inclusive), as mais recentes primeiro. */
+export async function compras(de: string, ate: string): Promise<Compra[]> {
+    return query<Compra>(`SELECT ${CAMPOS_COMPRA} WHERE c.emissao BETWEEN $1::date AND $2::date ORDER BY c.emissao DESC, c.id DESC`, [de, ate]);
+}
+
+/** Tudo que ainda falta pagar (de qualquer data), vencendo primeiro. */
+export async function comprasAPagar(): Promise<Compra[]> {
+    return query<Compra>(
+        `SELECT ${CAMPOS_COMPRA} WHERE c.pago_em IS NULL AND c.cancelada_em IS NULL ORDER BY c.vencimento NULLS LAST, c.emissao, c.id`,
+    );
+}
+
+/** Fornecedores já usados (para sugerir no formulário). */
+export async function fornecedores(): Promise<string[]> {
+    const r = await query<{ fornecedor: string }>(
+        'SELECT fornecedor FROM compras GROUP BY fornecedor ORDER BY MAX(emissao) DESC, fornecedor LIMIT 200',
+    );
+    return r.map((x) => x.fornecedor);
+}

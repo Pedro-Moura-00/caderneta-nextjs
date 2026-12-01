@@ -57,9 +57,12 @@ async function Conteudo({ searchParams }: Pick<PageProps<'/'>, 'searchParams'>) 
             <header className="mb-5 rounded-2xl bg-tinta px-5 py-5 text-white sm:px-6">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                     <h1 className="titulo text-[30px] leading-none">{nomeBar}</h1>
-                    <nav className="grid w-full grid-cols-3 gap-2 sm:flex sm:w-auto">
+                    <nav className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
                         <Link href="/vendas" className="btn-topo">
                             <Icone nome="receipt" tamanho={16} /> Vendas
+                        </Link>
+                        <Link href="/compras" className="btn-topo">
+                            <Icone nome="shopping-cart" tamanho={16} /> Compras
                         </Link>
                         <Link href="/relatorios" className="btn-topo">
                             <Icone nome="bar-chart-3" tamanho={16} /> Relatórios

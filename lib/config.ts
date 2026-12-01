@@ -18,6 +18,18 @@ export function rotuloForma(id: string | null | undefined): string {
     return id && ehForma(id) ? FORMAS[id].rotulo : String(id ?? '');
 }
 
+/** Tipos de documento das compras do bar. */
+export const DOCUMENTOS = { nota: 'Nota fiscal', boleto: 'Boleto', outro: 'Outro' } as const;
+
+export type Documento = keyof typeof DOCUMENTOS;
+
+export function ehDocumento(v: unknown): v is Documento {
+    return typeof v === 'string' && Object.hasOwn(DOCUMENTOS, v);
+}
+
+/** Valor máximo de uma compra (evita erro de digitação, ex.: zeros a mais). */
+export const VALOR_MAXIMO_COMPRA = 1_000_000;
+
 /** Cores oferecidas para as categorias. */
 export const CORES_CATEGORIA = ['#C9821A', '#1C7ED6', '#9B2C5A', '#2F9E44', '#E8590C', '#7048E8', '#0CA678', '#E03131', '#495057'];
 

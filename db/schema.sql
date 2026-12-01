@@ -122,3 +122,25 @@ CREATE TABLE IF NOT EXISTS operacoes (
     criado_em  timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS operacoes_criado ON operacoes (criado_em);
+
+-- notas fiscais e boletos das compras do bar (mercadoria, gelo, gás...).
+-- emissao = dia da compra; pago_em NULL = ainda a pagar. Nunca apagadas: compra errada é cancelada.
+CREATE TABLE IF NOT EXISTS compras (
+    id                   serial PRIMARY KEY,
+    documento            varchar(6)    NOT NULL CHECK (documento IN ('nota', 'boleto', 'outro')),
+    fornecedor           varchar(120)  NOT NULL,
+    numero               varchar(60)   NOT NULL DEFAULT '',
+    descricao            varchar(200)  NOT NULL DEFAULT '',
+    valor                numeric(10,2) NOT NULL CHECK (valor > 0),
+    emissao              date          NOT NULL,
+    vencimento           date,
+    pago_em              date,
+    usuario_id           integer REFERENCES usuarios (id) ON DELETE SET NULL,
+    cancelada_em         timestamptz,
+    motivo_cancelamento  varchar(200),
+    cancelada_por        integer REFERENCES usuarios (id) ON DELETE SET NULL,
+    created_at           timestamptz   NOT NULL DEFAULT now(),
+    updated_at           timestamptz   NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS compras_emissao ON compras (emissao);
+CREATE INDEX IF NOT EXISTS compras_a_pagar ON compras (vencimento) WHERE pago_em IS NULL AND cancelada_em IS NULL;
