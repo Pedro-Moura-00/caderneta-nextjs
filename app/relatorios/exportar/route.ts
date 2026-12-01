@@ -19,7 +19,9 @@ export async function GET(req: NextRequest) {
     const { de, ate } = lerPeriodo({ p: q.get('p'), de: q.get('de'), ate: q.get('ate') }, diaDe(new Date()));
 
     const linhas = [['Data', 'Hora', 'Tipo', 'Cliente', 'Descrição', 'Categoria', 'Qtd', 'Preço unitário', 'Valor', 'Forma', 'Situação', 'Usuário']];
+    let recebidoCentavos = 0; // pagamentos não estornados, somados em centavos para não acumular erro
     for (const l of await linhasExportacao(de, ate)) {
+        if (l.descricao === 'Pagamento' && l.situacao === '' && l.valor !== null) recebidoCentavos += Math.round(l.valor * 100);
         const dia = diaDe(l.data_hora);
         linhas.push([
             `${dia.slice(8, 10)}/${dia.slice(5, 7)}/${dia.slice(0, 4)}`,
@@ -36,6 +38,8 @@ export async function GET(req: NextRequest) {
             l.usuario ?? '',
         ]);
     }
+    // linha em branco + total, com o valor na coluna "Valor"
+    linhas.push([], ['Total recebido', '', '', '', '', '', '', '', num(recebidoCentavos / 100), '', '', '']);
     const csv = '﻿' + linhas.map((l) => l.map(campo).join(';')).join('\n') + '\n';
 
     return new Response(csv, {
