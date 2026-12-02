@@ -12,6 +12,10 @@ const nextConfig: NextConfig = {
   },
   experimental: {
     agentFeedback: true,
+    // foto/PDF da nota vai junto no formulário (até 4 MB; o padrão é 1 MB)
+    serverActions: {
+      bodySizeLimit: "5mb",
+    },
   },
   cacheComponents: true,
   partialPrefetching: true,

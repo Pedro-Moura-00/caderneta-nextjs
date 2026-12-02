@@ -229,9 +229,11 @@ export type LinhaExportacao = {
     forma: string | null;
     situacao: string;
     usuario: string | null;
+    /** de onde veio a linha (as compras só têm o dia, sem hora) */
+    origem: 'venda' | 'pagamento' | 'compra';
 };
 
-/** Cada item vendido e cada pagamento do período, para a planilha. */
+/** Cada item vendido, cada pagamento e cada compra do período, para a planilha. */
 export async function linhasExportacao(de: string, ate: string): Promise<LinhaExportacao[]> {
     return query<LinhaExportacao>(
         `SELECT * FROM (
@@ -239,16 +241,29 @@ export async function linhasExportacao(de: string, ate: string): Promise<LinhaEx
                    NULLIF(TRIM(concat_ws(' ', c.nome, c.sobrenome)), '') AS cliente,
                    i.nome AS descricao, i.cat_nome AS categoria, i.qtd AS quantidade, i.preco::float8 AS preco_unitario,
                    (i.qtd * i.preco)::float8 AS valor, NULL AS forma,
-                   CASE WHEN v.cancelada_em IS NULL THEN '' ELSE 'cancelada' END AS situacao, u.nome AS usuario
+                   CASE WHEN v.cancelada_em IS NULL THEN '' ELSE 'cancelada' END AS situacao, u.nome AS usuario, 'venda' AS origem
             FROM vendas v JOIN venda_itens i ON i.venda_id = v.id LEFT JOIN clientes c ON c.id = v.cliente_id
             LEFT JOIN usuarios u ON u.id = v.usuario_id
             WHERE v.em >= ($1::date::timestamp AT TIME ZONE 'America/Sao_Paulo') AND v.em < (($2::date + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo')
             UNION ALL
             SELECT p.em, CASE WHEN p.venda_id IS NULL THEN 'Pagamento de fiado' ELSE 'Pagamento à vista' END,
                    NULLIF(TRIM(concat_ws(' ', c.nome, c.sobrenome)), ''), 'Pagamento', NULL, NULL, NULL,
-                   p.valor::float8, p.forma, CASE WHEN p.estornado_em IS NULL THEN '' ELSE 'estornado' END, u.nome
+                   p.valor::float8, p.forma, CASE WHEN p.estornado_em IS NULL THEN '' ELSE 'estornado' END, u.nome, 'pagamento'
             FROM pagamentos p LEFT JOIN clientes c ON c.id = p.cliente_id LEFT JOIN usuarios u ON u.id = p.usuario_id
             WHERE p.em >= ($1::date::timestamp AT TIME ZONE 'America/Sao_Paulo') AND p.em < (($2::date + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo')
+            UNION ALL
+            SELECT co.emissao::timestamp AT TIME ZONE 'America/Sao_Paulo',
+                   'Compra · ' || CASE co.documento WHEN 'nota' THEN 'Nota fiscal' WHEN 'boleto' THEN 'Boleto' ELSE 'Outro' END,
+                   co.fornecedor,
+                   COALESCE(NULLIF(co.descricao, ''), 'Compra') || CASE WHEN co.numero <> '' THEN ' (nº ' || co.numero || ')' ELSE '' END,
+                   NULL, NULL, NULL, co.valor::float8, NULL,
+                   CASE WHEN co.cancelada_em IS NOT NULL THEN 'cancelada'
+                        WHEN co.pago_em IS NOT NULL THEN 'pago em ' || to_char(co.pago_em, 'DD/MM/YYYY')
+                        WHEN co.vencimento IS NOT NULL THEN 'a pagar · vence ' || to_char(co.vencimento, 'DD/MM/YYYY')
+                        ELSE 'a pagar' END,
+                   u.nome, 'compra'
+            FROM compras co LEFT JOIN usuarios u ON u.id = co.usuario_id
+            WHERE co.emissao BETWEEN $1::date AND $2::date
         ) x ORDER BY data_hora, tipo`,
         [de, ate],
     );
@@ -270,13 +285,15 @@ export type Compra = {
     cancelada_em: Date | null;
     motivo_cancelamento: string | null;
     cancelada_por: string | null;
+    /** tipo do anexo (image/jpeg, application/pdf...) ou null sem anexo */
+    anexo_tipo: string | null;
 };
 
 // datas (tipo date) saem como texto AAAA-MM-DD para não passarem por fuso
 const CAMPOS_COMPRA = `c.id, c.documento, c.fornecedor, c.numero, c.descricao, c.valor::float8 AS valor,
     to_char(c.emissao, 'YYYY-MM-DD') AS emissao, to_char(c.vencimento, 'YYYY-MM-DD') AS vencimento,
     to_char(c.pago_em, 'YYYY-MM-DD') AS pago_em, u.nome AS por,
-    c.cancelada_em, c.motivo_cancelamento, uc.nome AS cancelada_por
+    c.cancelada_em, c.motivo_cancelamento, uc.nome AS cancelada_por, c.anexo_tipo
     FROM compras c LEFT JOIN usuarios u ON u.id = c.usuario_id LEFT JOIN usuarios uc ON uc.id = c.cancelada_por`;
 
 /** Compras com data entre [de, ate] (inclusive), as mais recentes primeiro. */

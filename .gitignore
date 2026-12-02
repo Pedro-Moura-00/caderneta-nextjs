@@ -47,3 +47,6 @@ next-env.d.ts
 # notebook do bar: registros e backups locais
 /logs/
 /backups/
+
+# fotos e PDFs das notas quando não há Blob (computador local / notebook)
+/anexos/

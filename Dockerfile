@@ -27,6 +27,8 @@ COPY --from=build --chown=node:node /app/.next/static ./.next/static
 # migração e dados de exemplo
 COPY --chown=node:node db ./db
 COPY --chown=node:node scripts ./scripts
+# fotos/PDFs das notas (volume "anexos" no docker-compose.yml)
+RUN mkdir -p /app/anexos && chown node:node /app/anexos
 COPY --chown=node:node docker/entrypoint.sh ./entrypoint.sh
 RUN sed -i 's/\r$//' entrypoint.sh && chmod +x entrypoint.sh
 

@@ -42,6 +42,10 @@ services:
       CODIGO_INSTALACAO: ${CODIGO_INSTALACAO:-}
     ports:
       - "${PORTA:-8080}:3000"
+    volumes:
+      # fotos e PDFs das notas/boletos
+      - anexos:/app/anexos
 
 volumes:
   pg_data:
+  anexos:

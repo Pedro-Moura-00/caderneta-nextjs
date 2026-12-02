@@ -10,7 +10,7 @@ import * as dados from '@/lib/dados';
 import type { Compra } from '@/lib/dados';
 import { brl, diaBr, diaDe } from '@/lib/formato';
 import { lerPeriodo, rotuloPeriodo } from '../relatorios/periodo';
-import { BotaoCancelarCompra, BotaoDesfazerPagamento, BotaoNovaCompra, BotaoPagarCompra } from './formularios';
+import { BotaoAnexarCompra, BotaoCancelarCompra, BotaoDesfazerPagamento, BotaoNovaCompra, BotaoPagarCompra } from './formularios';
 
 export const metadata: Metadata = { title: 'Compras' };
 
@@ -133,7 +133,15 @@ async function Conteudo({ searchParams }: Pick<PageProps<'/compras'>, 'searchPar
                     Ver período
                 </button>
             </form>
-            <div className="mb-3.5 text-sm font-semibold text-suave capitalize">{rotuloPeriodo(periodo, de, ate)}</div>
+            <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm font-semibold text-suave capitalize">{rotuloPeriodo(periodo, de, ate)}</span>
+                <a
+                    href={`/relatorios/exportar?${new URLSearchParams({ de, ate })}`}
+                    className="toque inline-flex items-center gap-1 text-sm font-bold text-ambar-escuro"
+                >
+                    <Icone nome="download" tamanho={16} /> Exportar planilha (CSV)
+                </a>
+            </div>
 
             <div className="mb-3 grid grid-cols-2 gap-3">
                 <div className="rounded-2xl border-2 border-verde-borda bg-verde-fundo px-[18px] py-4">
@@ -206,6 +214,16 @@ async function Conteudo({ searchParams }: Pick<PageProps<'/compras'>, 'searchPar
                                     <span className={`titulo shrink-0 text-xl ${cancelada ? 'text-suave line-through' : ''}`}>{brl(c.valor)}</span>
                                 </div>
                                 {c.descricao ? <div className="mt-1 text-sm">{c.descricao}</div> : null}
+                                {c.anexo_tipo ? (
+                                    <a
+                                        href={`/compras/${c.id}/anexo`}
+                                        target="_blank"
+                                        rel="noopener"
+                                        className="toque mt-1.5 inline-flex items-center gap-1 text-sm font-bold text-azul"
+                                    >
+                                        <Icone nome="paperclip" tamanho={16} /> {c.anexo_tipo === 'application/pdf' ? 'Ver PDF' : 'Ver foto'}
+                                    </a>
+                                ) : null}
                                 {cancelada ? (
                                     <div className="mt-2 text-sm font-semibold text-vermelho">
                                         Cancelada · {c.motivo_cancelamento}
@@ -228,6 +246,7 @@ async function Conteudo({ searchParams }: Pick<PageProps<'/compras'>, 'searchPar
                                             ) : (
                                                 <BotaoPagarCompra compraId={c.id} descricao={resumoCompra(c)} hoje={hoje} />
                                             )}
+                                            {c.anexo_tipo ? null : <BotaoAnexarCompra compraId={c.id} descricao={resumoCompra(c)} />}
                                             <BotaoCancelarCompra compraId={c.id} descricao={resumoCompra(c)} />
                                         </span>
                                     </div>

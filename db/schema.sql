@@ -144,3 +144,7 @@ CREATE TABLE IF NOT EXISTS compras (
 );
 CREATE INDEX IF NOT EXISTS compras_emissao ON compras (emissao);
 CREATE INDEX IF NOT EXISTS compras_a_pagar ON compras (vencimento) WHERE pago_em IS NULL AND cancelada_em IS NULL;
+
+-- foto ou PDF da nota/boleto (opcional): caminho no Blob privado (Vercel) ou na pasta ./anexos
+ALTER TABLE compras ADD COLUMN IF NOT EXISTS anexo      varchar(300);
+ALTER TABLE compras ADD COLUMN IF NOT EXISTS anexo_tipo varchar(40);

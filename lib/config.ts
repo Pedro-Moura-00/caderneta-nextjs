@@ -30,6 +30,12 @@ export function ehDocumento(v: unknown): v is Documento {
 /** Valor máximo de uma compra (evita erro de digitação, ex.: zeros a mais). */
 export const VALOR_MAXIMO_COMPRA = 1_000_000;
 
+/**
+ * Tamanho máximo da foto/PDF da nota (a Vercel aceita até 4,5 MB por envio).
+ * Fotos maiores são reduzidas no navegador antes de enviar.
+ */
+export const ANEXO_MAX_MB = 4;
+
 /** Cores oferecidas para as categorias. */
 export const CORES_CATEGORIA = ['#C9821A', '#1C7ED6', '#9B2C5A', '#2F9E44', '#E8590C', '#7048E8', '#0CA678', '#E03131', '#495057'];
 

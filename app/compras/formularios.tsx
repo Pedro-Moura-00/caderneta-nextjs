@@ -4,10 +4,78 @@ import { useState } from 'react';
 import { Icone } from '@/components/Icone';
 import { BotaoConfirmar, Modal, novoToken, useAcao, useModal } from '@/components/interativos';
 import { Campo, CampoMoeda } from '@/components/ui';
-import { cancelarCompra, desfazerPagamentoCompra, lancarCompra, pagarCompra } from '@/lib/acoes-compras';
-import { DOCUMENTOS, type Documento } from '@/lib/config';
+import { anexarCompra, cancelarCompra, desfazerPagamentoCompra, lancarCompra, pagarCompra } from '@/lib/acoes-compras';
+import { ANEXO_MAX_MB, DOCUMENTOS, type Documento } from '@/lib/config';
 
 const IDS_DOCUMENTOS = Object.keys(DOCUMENTOS) as Documento[];
+
+/* ── Foto/PDF da nota ──────────────────────────────────────── */
+
+const LADO_MAXIMO = 2000; // px: legível para nota fiscal e bem mais leve que a foto original
+
+/** Reduz fotos grandes (celular) para JPEG antes de enviar; PDF vai como está. */
+async function prepararArquivo(f: File): Promise<File> {
+    if (f.type === 'application/pdf' || !f.type.startsWith('image/')) return f;
+    const img = await createImageBitmap(f);
+    const escala = Math.min(1, LADO_MAXIMO / Math.max(img.width, img.height));
+    if (escala === 1 && f.size <= 1.5 * 1024 * 1024 && f.type !== 'image/heic') return f;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(img.width * escala);
+    canvas.height = Math.round(img.height * escala);
+    canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
+    img.close();
+    const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/jpeg', 0.85));
+    if (!blob) throw new Error('não deu para converter a foto');
+    return new File([blob], f.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
+}
+
+type Anexo = { arquivo: File | null; erro: string; preparando: boolean };
+const SEM_ANEXO: Anexo = { arquivo: null, erro: '', preparando: false };
+
+/** Campo "Foto da nota/boleto": escolhe da galeria, tira foto na hora ou pega um PDF. */
+function CampoAnexo({ rotulo, anexo, setAnexo }: { rotulo: string; anexo: Anexo; setAnexo: (a: Anexo) => void }) {
+    const mb = (n: number) => (n / 1024 / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+    return (
+        <label className="mb-3 block">
+            <span className="rotulo">{rotulo}</span>
+            <span className="mt-1 flex min-h-[54px] items-center gap-3 rounded-[14px] border-2 border-dashed border-linha bg-fundo px-3.5 py-2">
+                <Icone nome="camera" tamanho={22} cor="#75817A" />
+                <span className="min-w-0 flex-1 text-[15px]">
+                    {anexo.preparando ? (
+                        'Preparando…'
+                    ) : anexo.arquivo ? (
+                        <span className="block truncate font-semibold">
+                            {anexo.arquivo.name} · {mb(anexo.arquivo.size)} MB
+                        </span>
+                    ) : (
+                        <span className="text-suave">Tirar foto ou escolher arquivo (foto ou PDF)</span>
+                    )}
+                </span>
+                <input
+                    type="file"
+                    accept="image/*,application/pdf"
+                    className="sr-only"
+                    onChange={async (e) => {
+                        const f = e.currentTarget.files?.[0];
+                        if (!f) return setAnexo(SEM_ANEXO);
+                        setAnexo({ arquivo: null, erro: '', preparando: true });
+                        try {
+                            const pronto = await prepararArquivo(f);
+                            if (pronto.size > ANEXO_MAX_MB * 1024 * 1024) {
+                                setAnexo({ arquivo: null, erro: `Arquivo grande demais (máx. ${ANEXO_MAX_MB} MB).`, preparando: false });
+                            } else {
+                                setAnexo({ arquivo: pronto, erro: '', preparando: false });
+                            }
+                        } catch {
+                            setAnexo({ arquivo: null, erro: 'Não deu para ler esse arquivo. Envie uma foto (JPG/PNG) ou PDF.', preparando: false });
+                        }
+                    }}
+                />
+            </span>
+            {anexo.erro ? <span className="mt-1 block text-sm font-semibold text-vermelho">{anexo.erro}</span> : null}
+        </label>
+    );
+}
 
 /** Botão "Lançar nota / boleto" com o formulário da compra. */
 export function BotaoNovaCompra({ hoje, fornecedores, className }: { hoje: string; fornecedores: string[]; className?: string }) {
@@ -19,6 +87,7 @@ export function BotaoNovaCompra({ hoje, fornecedores, className }: { hoje: strin
     const [token, setToken] = useState(novoToken);
     // muda a cada envio certo: o formulário volta limpo na próxima vez
     const [versao, setVersao] = useState(0);
+    const [anexo, setAnexo] = useState<Anexo>(SEM_ANEXO);
 
     const escolher = (d: Documento) => {
         setDocumento(d);
@@ -36,12 +105,15 @@ export function BotaoNovaCompra({ hoje, fornecedores, className }: { hoje: strin
                     className="modal-corpo"
                     onSubmit={(e) => {
                         e.preventDefault();
+                        if (anexo.preparando) return;
                         const fd = new FormData(e.currentTarget);
+                        if (anexo.arquivo) fd.set('anexo', anexo.arquivo);
                         executar(
                             () => lancarCompra(fd),
                             () => {
                                 setToken(novoToken());
                                 setVersao((v) => v + 1);
+                                setAnexo(SEM_ANEXO);
                                 escolher('nota');
                                 m.fechar();
                             },
@@ -86,7 +158,9 @@ export function BotaoNovaCompra({ hoje, fornecedores, className }: { hoje: strin
                     </div>
                     {pago ? <Campo rotulo="Pago em" name="pago_em" type="date" defaultValue={hoje} max={hoje} required /> : null}
 
-                    <button type="submit" disabled={pendente} aria-busy={pendente || undefined} className="btn btn-g btn-verde mt-2 w-full">
+                    <CampoAnexo rotulo={`Foto ${documento === 'boleto' ? 'do boleto' : 'da nota'} (opcional)`} anexo={anexo} setAnexo={setAnexo} />
+
+                    <button type="submit" disabled={pendente || anexo.preparando} aria-busy={pendente || undefined} className="btn btn-g btn-verde mt-2 w-full">
                         <Icone nome="check" tamanho={22} /> Lançar compra
                     </button>
                 </form>
@@ -160,6 +234,47 @@ export function BotaoCancelarCompra({ compraId, descricao }: { compraId: number;
                     <Campo rotulo="Motivo (opcional)" name="motivo" placeholder="Ex.: lançada duas vezes" maxLength={200} />
                     <button type="submit" disabled={pendente} aria-busy={pendente || undefined} className="btn btn-g btn-contorno-vermelho w-full">
                         <Icone nome="x" tamanho={22} /> Cancelar compra
+                    </button>
+                </form>
+            </Modal>
+        </>
+    );
+}
+
+/** "Anexar foto" numa compra já lançada sem anexo. */
+export function BotaoAnexarCompra({ compraId, descricao }: { compraId: number; descricao: string }) {
+    const m = useModal();
+    const [executar, pendente] = useAcao();
+    const [anexo, setAnexo] = useState<Anexo>(SEM_ANEXO);
+    const fechar = () => {
+        setAnexo(SEM_ANEXO);
+        m.fechar();
+    };
+    return (
+        <>
+            <button type="button" onClick={() => m.abrir(true)} className="toque inline-flex items-center gap-1 text-sm font-bold text-suave">
+                <Icone nome="camera" tamanho={16} /> Anexar foto
+            </button>
+            <Modal aberto={m.aberto} aoFechar={fechar} titulo="Anexar foto" largura="max-w-[480px]">
+                <form
+                    className="modal-corpo"
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        if (!anexo.arquivo) return;
+                        const fd = new FormData();
+                        fd.set('anexo', anexo.arquivo);
+                        executar(() => anexarCompra(compraId, fd), fechar);
+                    }}
+                >
+                    <p className="mb-4 rounded-2xl border-2 border-linha bg-fundo p-3 text-center text-[15px] font-semibold">{descricao}</p>
+                    <CampoAnexo rotulo="Foto ou PDF da nota/boleto" anexo={anexo} setAnexo={setAnexo} />
+                    <button
+                        type="submit"
+                        disabled={pendente || anexo.preparando || !anexo.arquivo}
+                        aria-busy={pendente || undefined}
+                        className="btn btn-g btn-verde w-full"
+                    >
+                        <Icone nome="check" tamanho={22} /> Guardar anexo
                     </button>
                 </form>
             </Modal>

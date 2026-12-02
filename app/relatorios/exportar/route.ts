@@ -18,14 +18,18 @@ export async function GET(req: NextRequest) {
     const q = req.nextUrl.searchParams;
     const { de, ate } = lerPeriodo({ p: q.get('p'), de: q.get('de'), ate: q.get('ate') }, diaDe(new Date()));
 
-    const linhas = [['Data', 'Hora', 'Tipo', 'Cliente', 'Descrição', 'Categoria', 'Qtd', 'Preço unitário', 'Valor', 'Forma', 'Situação', 'Usuário']];
-    let recebidoCentavos = 0; // pagamentos não estornados, somados em centavos para não acumular erro
+    const linhas = [['Data', 'Hora', 'Tipo', 'Cliente / Fornecedor', 'Descrição', 'Categoria', 'Qtd', 'Preço unitário', 'Valor', 'Forma', 'Situação', 'Usuário']];
+    // somados em centavos para não acumular erro
+    let recebidoCentavos = 0; // pagamentos não estornados
+    let gastoCentavos = 0; // compras não canceladas (pagas ou a pagar), como na tela Compras
     for (const l of await linhasExportacao(de, ate)) {
-        if (l.descricao === 'Pagamento' && l.situacao === '' && l.valor !== null) recebidoCentavos += Math.round(l.valor * 100);
+        const centavos = Math.round((l.valor ?? 0) * 100);
+        if (l.origem === 'pagamento' && l.situacao === '') recebidoCentavos += centavos;
+        if (l.origem === 'compra' && l.situacao !== 'cancelada') gastoCentavos += centavos;
         const dia = diaDe(l.data_hora);
         linhas.push([
             `${dia.slice(8, 10)}/${dia.slice(5, 7)}/${dia.slice(0, 4)}`,
-            horaDe(l.data_hora),
+            l.origem === 'compra' ? '' : horaDe(l.data_hora),
             l.tipo,
             l.cliente ?? '',
             l.descricao,
@@ -38,8 +42,15 @@ export async function GET(req: NextRequest) {
             l.usuario ?? '',
         ]);
     }
-    // linha em branco + total, com o valor na coluna "Valor"
-    linhas.push([], ['Total recebido', '', '', '', '', '', '', '', num(recebidoCentavos / 100), '', '', '']);
+    // linha em branco + totais, com o valor na coluna "Valor"
+    const total = (rotulo: string, centavos: number) => [rotulo, '', '', '', '', '', '', '', num(centavos / 100), '', '', ''];
+    const resultado = recebidoCentavos - gastoCentavos;
+    linhas.push(
+        [],
+        total('Total recebido', recebidoCentavos),
+        total('Total gasto em compras', gastoCentavos),
+        total(resultado >= 0 ? 'Sobrou no período' : 'Faltou no período', Math.abs(resultado)),
+    );
     const csv = '﻿' + linhas.map((l) => l.map(campo).join(';')).join('\n') + '\n';
 
     return new Response(csv, {

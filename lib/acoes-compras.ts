@@ -4,7 +4,8 @@ import { revalidatePath } from 'next/cache';
 import type { Resultado } from './acoes';
 import { usuarioAtual } from './auth';
 import { VALOR_MAXIMO_COMPRA, ehDocumento } from './config';
-import { query, umaVez } from './db';
+import { salvarAnexo, lerArquivo } from './anexos';
+import { RegraNegocio, query, transacao, umaVez } from './db';
 import { brl, diaDe, ehDia, parseMoeda } from './formato';
 import { motivo } from './servicos';
 
@@ -57,15 +58,50 @@ export async function lancarCompra(fd: FormData): Promise<Resultado> {
     if (c.pago && !ehDia(c.pago_em)) return falha('Data do pagamento inválida.');
     if (c.pago && c.pago_em > hoje) return falha('A data do pagamento não pode ser no futuro.');
 
-    const feito = await umaVez(fd.get('operacao'), (db) =>
-        db.query(
+    const arquivo = await arquivoDo(fd);
+    if (typeof arquivo === 'string') return falha(arquivo);
+
+    const feito = await umaVez(fd.get('operacao'), async (db) => {
+        const r = await db.query<{ id: number }>(
             `INSERT INTO compras (documento, fornecedor, numero, descricao, valor, emissao, vencimento, pago_em, usuario_id)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
             [c.documento, c.fornecedor, c.numero, c.descricao, c.valor, c.emissao, c.vencimento, c.pago ? c.pago_em : null, eu.id],
-        ),
-    );
+        );
+        // se o envio do arquivo falhar, a compra também não é gravada (mesma transação)
+        if (arquivo) {
+            const caminho = await salvarAnexo(r.rows[0].id, arquivo);
+            await db.query('UPDATE compras SET anexo = $2, anexo_tipo = $3 WHERE id = $1', [r.rows[0].id, caminho, arquivo.tipo]);
+        }
+        return true;
+    });
     if (feito === null) return sucesso('Essa compra já tinha sido lançada', 'amber');
-    return sucesso(`Compra lançada · ${brl(c.valor)}`);
+    return sucesso(`Compra lançada · ${brl(c.valor)}${arquivo ? ' · com anexo' : ''}`);
+}
+
+/** Arquivo do campo "anexo": null sem arquivo, ou a mensagem de erro (texto). */
+async function arquivoDo(fd: FormData) {
+    try {
+        return await lerArquivo(fd.get('anexo'));
+    } catch (e) {
+        if (e instanceof RegraNegocio) return e.message;
+        throw e;
+    }
+}
+
+/** Anexa a foto/PDF numa compra que ainda não tem. */
+export async function anexarCompra(compraId: number, fd: FormData): Promise<Resultado> {
+    if (!(await usuarioAtual())) return SEM_SESSAO;
+    const arquivo = await arquivoDo(fd);
+    if (typeof arquivo === 'string') return falha(arquivo);
+    if (!arquivo) return falha('Escolha a foto ou o PDF.');
+    const ok = await transacao(async (db) => {
+        const r = await db.query('SELECT 1 FROM compras WHERE id = $1 AND anexo IS NULL AND cancelada_em IS NULL FOR UPDATE', [id(compraId)]);
+        if (r.rowCount === 0) return false;
+        const caminho = await salvarAnexo(id(compraId), arquivo);
+        await db.query('UPDATE compras SET anexo = $2, anexo_tipo = $3, updated_at = now() WHERE id = $1', [id(compraId), caminho, arquivo.tipo]);
+        return true;
+    });
+    return ok ? sucesso('Anexo guardado') : falha('Essa compra já tem anexo ou foi cancelada. Recarregue a tela.');
 }
 
 /** Marca uma compra em aberto como paga no dia informado. */
