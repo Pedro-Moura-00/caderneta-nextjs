@@ -90,13 +90,16 @@ async function Conteudo({ searchParams }: Pick<PageProps<'/compras'>, 'searchPar
                             const vencida = c.vencimento !== null && c.vencimento < hoje;
                             return (
                                 <div key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-painel px-3 py-2">
-                                    <span className="min-w-0 flex-1">
-                                        <span className="block truncate text-[15px] font-bold">{c.fornecedor}</span>
+                                    <Link href={`/compras/${c.id}`} className="toque min-w-0 flex-1">
+                                        <span className="block truncate text-[15px] font-bold underline decoration-linha underline-offset-4">
+                                            {c.fornecedor}
+                                            {c.anexo_tipo ? <span className="ml-1 inline-block align-middle text-azul"><Icone nome="paperclip" tamanho={14} /></span> : null}
+                                        </span>
                                         <span className={`block text-[13px] ${vencida ? 'font-bold text-vermelho' : 'text-suave'}`}>
                                             {DOCUMENTOS[c.documento]}
                                             {c.vencimento ? ` · ${vencida ? 'venceu' : c.vencimento === hoje ? 'vence hoje,' : 'vence'} ${diaBr(c.vencimento)}` : ' · sem vencimento'}
                                         </span>
-                                    </span>
+                                    </Link>
                                     <span className="titulo text-lg">{brl(c.valor)}</span>
                                     <BotaoPagarCompra compraId={c.id} descricao={resumoCompra(c)} hoje={hoje} />
                                 </div>
@@ -202,7 +205,7 @@ async function Conteudo({ searchParams }: Pick<PageProps<'/compras'>, 'searchPar
                         const cancelada = c.cancelada_em !== null;
                         return (
                             <article key={c.id} className={`cartao px-4 py-3 ${cancelada ? 'opacity-70' : ''}`}>
-                                <div className="flex items-start gap-2">
+                                <Link href={`/compras/${c.id}`} className="toque flex items-start gap-2">
                                     <span className="min-w-0 flex-1">
                                         <span className="block truncate text-[17px] font-bold">{c.fornecedor}</span>
                                         <span className="block text-[13px] text-suave">
@@ -212,17 +215,13 @@ async function Conteudo({ searchParams }: Pick<PageProps<'/compras'>, 'searchPar
                                         </span>
                                     </span>
                                     <span className={`titulo shrink-0 text-xl ${cancelada ? 'text-suave line-through' : ''}`}>{brl(c.valor)}</span>
-                                </div>
+                                    <Icone nome="chevron-right" tamanho={20} cor="#75817A" />
+                                </Link>
                                 {c.descricao ? <div className="mt-1 text-sm">{c.descricao}</div> : null}
                                 {c.anexo_tipo ? (
-                                    <a
-                                        href={`/compras/${c.id}/anexo`}
-                                        target="_blank"
-                                        rel="noopener"
-                                        className="toque mt-1.5 inline-flex items-center gap-1 text-sm font-bold text-azul"
-                                    >
-                                        <Icone nome="paperclip" tamanho={16} /> {c.anexo_tipo === 'application/pdf' ? 'Ver PDF' : 'Ver foto'}
-                                    </a>
+                                    <Link href={`/compras/${c.id}`} className="toque mt-1.5 inline-flex items-center gap-1 text-sm font-bold text-azul">
+                                        <Icone nome="paperclip" tamanho={16} /> {c.anexo_tipo === 'application/pdf' ? 'Ver nota com PDF' : 'Ver nota com foto'}
+                                    </Link>
                                 ) : null}
                                 {cancelada ? (
                                     <div className="mt-2 text-sm font-semibold text-vermelho">

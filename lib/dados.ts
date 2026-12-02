@@ -287,18 +287,24 @@ export type Compra = {
     cancelada_por: string | null;
     /** tipo do anexo (image/jpeg, application/pdf...) ou null sem anexo */
     anexo_tipo: string | null;
+    lancada_em: Date;
 };
 
 // datas (tipo date) saem como texto AAAA-MM-DD para não passarem por fuso
 const CAMPOS_COMPRA = `c.id, c.documento, c.fornecedor, c.numero, c.descricao, c.valor::float8 AS valor,
     to_char(c.emissao, 'YYYY-MM-DD') AS emissao, to_char(c.vencimento, 'YYYY-MM-DD') AS vencimento,
     to_char(c.pago_em, 'YYYY-MM-DD') AS pago_em, u.nome AS por,
-    c.cancelada_em, c.motivo_cancelamento, uc.nome AS cancelada_por, c.anexo_tipo
+    c.cancelada_em, c.motivo_cancelamento, uc.nome AS cancelada_por, c.anexo_tipo, c.created_at AS lancada_em
     FROM compras c LEFT JOIN usuarios u ON u.id = c.usuario_id LEFT JOIN usuarios uc ON uc.id = c.cancelada_por`;
 
 /** Compras com data entre [de, ate] (inclusive), as mais recentes primeiro. */
 export async function compras(de: string, ate: string): Promise<Compra[]> {
     return query<Compra>(`SELECT ${CAMPOS_COMPRA} WHERE c.emissao BETWEEN $1::date AND $2::date ORDER BY c.emissao DESC, c.id DESC`, [de, ate]);
+}
+
+/** Uma compra (tela de detalhes). */
+export async function compra(id: number): Promise<Compra | null> {
+    return um<Compra>(`SELECT ${CAMPOS_COMPRA} WHERE c.id = $1`, [id]);
 }
 
 /** Tudo que ainda falta pagar (de qualquer data), vencendo primeiro. */

@@ -14,7 +14,8 @@ import { motivo } from './servicos';
 const SEM_SESSAO: Resultado = { ok: false, msg: 'Sua sessão terminou. Entre de novo.', cor: 'red', destino: '/entrar' };
 const falha = (msg: string): Resultado => ({ ok: false, msg, cor: 'red' });
 const sucesso = (msg: string, cor: Resultado['cor'] = 'green'): Resultado => {
-    revalidatePath('/compras');
+    // a lista e a tela de detalhes de cada compra
+    revalidatePath('/compras', 'layout');
     return { ok: true, msg, cor };
 };
 
